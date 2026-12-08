@@ -8,12 +8,12 @@
   "rewrites": [
     {
       "source": "/(.*)",
-      "destination": "/api/index.py"
+      "destination": "/api"
     }
   ],
   "crons": [
     {
-      "path": "/api/index.py",
+      "path": "/api",
       "schedule": "0 4 * * *"
     }
   ]

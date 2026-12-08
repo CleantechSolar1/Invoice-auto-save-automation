@@ -28,14 +28,12 @@ logger = logging.getLogger("invoice_automation.api")
 
 def app(environ, start_response):
     """Standard WSGI application interface for Vercel and local development."""
-    path = environ.get("PATH_INFO", "/")
-    query_string = environ.get("QUERY_STRING", "")
-    method = environ.get("REQUEST_METHOD", "GET")
+    path = environ.get("PATH_INFO", "/").rstrip("/") or "/"
     accept_header = environ.get("HTTP_ACCEPT", "")
-    params = parse_qs(query_string)
+    params = parse_qs(environ.get("QUERY_STRING", ""))
 
     # Health check endpoint
-    if path.rstrip("/") in ("/health", "/api/health"):
+    if path in ("/health", "/api/health"):
         data = {
             "status": "healthy",
             "service": "Cleantech Invoice Automation",
@@ -46,11 +44,16 @@ def app(environ, start_response):
         }
         return _json_response(200, data, start_response)
 
-    # Read-only service monitor: unlike '/', this never runs an invoice cycle.
-    if path.rstrip("/") in ("/status", "/api/status"):
-        snapshot = _service_status_snapshot()
-        if path.rstrip("/") == "/api/status" or "application/json" in accept_header:
-            return _json_response(200, snapshot, start_response)
+    if path == "/api/status" or (path == "/status" and "application/json" in accept_header):
+        return _json_response(200, _service_status_snapshot(), start_response)
+
+    # A browser visit opens the monitor. Explicit cycle and history requests use the dashboard below.
+    browser_home = (
+        path == "/"
+        and "text/html" in accept_header
+        and not {"run", "dry_run", "trigger", "format"}.intersection(params)
+    )
+    if path == "/status" or browser_home:
         return _html_response(200, _render_status_page(), start_response)
 
     dry_run = params.get("dry_run", ["false"])[0].lower() in ("1", "true", "yes")
@@ -293,8 +296,8 @@ def _render_status_page() -> str:
     async function refreshStatus() {
       try {
         const response = await fetch('/api/status', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Status request failed');
         const data = await response.json();
-        const card = document.getElementById('card');
         const state = document.getElementById('state');
         const mode = data.mode === 'serverless' ? 'Serverless scheduled runs' : 'Local background worker';
         state.className = 'state ' + (data.worker_status === 'RUNNING' ? 'running' : data.worker_status === 'SERVERLESS' ? 'serverless' : 'stopped');
@@ -308,7 +311,7 @@ def _render_status_page() -> str:
         document.getElementById('checked').textContent = 'Checked ' + new Date(data.checked_at).toLocaleString();
       } catch (error) {
         document.getElementById('label').textContent = 'STATUS CHECK FAILED';
-        document.getElementById('card').classList.add('stopped');
+        document.getElementById('state').className = 'state stopped';
       }
     }
     refreshStatus();

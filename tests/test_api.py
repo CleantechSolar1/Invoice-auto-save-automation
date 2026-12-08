@@ -3,6 +3,8 @@
 import json
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from api.index import app
 
 
@@ -27,6 +29,19 @@ def test_api_health_endpoint():
     assert status_captured[0] == "200 OK"
     assert data["status"] == "healthy"
     assert data["service"] == "Cleantech Invoice Automation"
+
+
+@pytest.mark.parametrize("path", ("/", "/status"))
+@patch("api.index.InvoiceAutomationService")
+def test_browser_status_page_does_not_run_cycle(mock_service_class, path):
+    start_response = MagicMock()
+    response = app({"PATH_INFO": path, "HTTP_ACCEPT": "text/html"}, start_response)
+
+    status, headers = start_response.call_args.args
+    assert status == "200 OK"
+    assert dict(headers)["Content-Type"].startswith("text/html")
+    assert b"Invoice service status" in b"".join(response)
+    mock_service_class.assert_not_called()
 
 
 @patch("api.index.InvoiceAutomationService")

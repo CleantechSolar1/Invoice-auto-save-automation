@@ -286,7 +286,8 @@ Test the exact Vercel HTTP API locally on port 8000:
 python api/index.py
 ```
 - **Health check:** `http://localhost:8000/health`
-- **Run cycle:** `http://localhost:8000/`
+- **Status page:** `http://localhost:8000/`
+- **Run cycle:** `http://localhost:8000/?run=true&format=json`
 - **Dry-run cycle:** `http://localhost:8000/?dry_run=true`
 
 ---
@@ -305,9 +306,9 @@ This project is fully compatible with **Vercel Free Tier (Hobby)**:
    - `PROCESS_TODAY_ONLY=false`, `EMAIL_LOOKBACK_DAYS=60` to catch invoices missed during short outages
    - `APP_TIMEZONE=Asia/Kolkata`
 3. **Automatic Cron & Endpoints:**
-   - [vercel.json](file:///Users/sameermishra/Documents/Invoicing%20Automation/vercel.json) routes incoming requests to [api/index.py](file:///Users/sameermishra/Documents/Invoicing%20Automation/api/index.py).
-   - Visiting `https://your-app.vercel.app/` triggers a check cycle and returns JSON results.
-   - Vercel Cron is configured to trigger automatic runs, or you can trigger `https://your-app.vercel.app/` via a free webhook scheduler (such as cron-job.org or GitHub Actions).
+   - [vercel.json](vercel.json) routes incoming requests to the Python function at `/api`.
+   - Open `https://your-app.vercel.app/` in a browser or visit `/status` for the read-only status page. `/api/status` returns the status as JSON.
+   - Vercel Cron triggers automatic runs at `/api`. To trigger a cycle manually or from a webhook scheduler, use `https://your-app.vercel.app/?run=true&format=json`.
 
 ---
 
