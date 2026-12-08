@@ -32,6 +32,13 @@ def app(environ, start_response):
     accept_header = environ.get("HTTP_ACCEPT", "")
     params = parse_qs(environ.get("QUERY_STRING", ""))
 
+    # Vercel delivers the rewrite destination as PATH_INFO. Its rewrites pass the public path separately.
+    rewritten_path = params.get("_invoice_path", [None])[-1]
+    if path in ("/", "/api", "/api/index", "/api/index.py") and rewritten_path in (
+        "/", "/status", "/api/status", "/health", "/api/health"
+    ):
+        path = rewritten_path
+
     # Health check endpoint
     if path in ("/health", "/api/health"):
         data = {

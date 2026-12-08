@@ -7,8 +7,24 @@
   },
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/api"
+      "source": "/",
+      "destination": "/api?_invoice_path=/"
+    },
+    {
+      "source": "/status",
+      "destination": "/api?_invoice_path=/status"
+    },
+    {
+      "source": "/api/status",
+      "destination": "/api?_invoice_path=/api/status"
+    },
+    {
+      "source": "/health",
+      "destination": "/api?_invoice_path=/health"
+    },
+    {
+      "source": "/api/health",
+      "destination": "/api?_invoice_path=/api/health"
     }
   ],
   "crons": [
