@@ -48,6 +48,7 @@ class InvoiceAutomationService:
             processing_mailbox=config.processing_mailbox,
             invoice_group_address=config.invoice_group_address,
             timezone_name=config.app_timezone,
+            invoice_sender_addresses=config.invoice_senders,
         )
 
         self.sharepoint_client = SharePointClient(
@@ -179,12 +180,16 @@ Do NOT configure the mail-enabled security group as the Graph mailbox endpoint.
                 lookback_days=self.config.email_lookback_days,
                 today_only=self.config.process_today_only,
                 start_date=self.config.filter_start_date,
+                sender_addresses=self.config.invoice_senders,
             )
 
             count = 0
             for message in messages:
                 count += 1
                 try:
+                    if self.db.is_message_processed(message.get("id", "")):
+                        stats["ALREADY_PROCESSED"] = stats.get("ALREADY_PROCESSED", 0) + 1
+                        continue
                     status = self.email_processor.process_message(message)
                     stats[status] = stats.get(status, 0) + 1
                 except Exception as exc:

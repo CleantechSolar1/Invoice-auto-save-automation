@@ -6,17 +6,34 @@ from typing import Any, Dict, Optional, Tuple
 # Mapping of month names to their 2-digit numerical string
 MONTH_NAME_TO_NUMBER = {
     "january": "01",
+    "jan": "01",
     "february": "02",
+    "feb": "02",
     "march": "03",
+    "mar": "03",
     "april": "04",
+    "apr": "04",
     "may": "05",
     "june": "06",
+    "jun": "06",
     "july": "07",
+    "jul": "07",
     "august": "08",
+    "aug": "08",
     "september": "09",
+    "sept": "09",
+    "sep": "09",
     "october": "10",
+    "oct": "10",
     "november": "11",
+    "nov": "11",
     "december": "12",
+    "dec": "12",
+}
+MONTH_NUMBER_TO_NAME = {
+    "01": "January", "02": "February", "03": "March", "04": "April",
+    "05": "May", "06": "June", "07": "July", "08": "August",
+    "09": "September", "10": "October", "11": "November", "12": "December",
 }
 
 # Regex for matching the required subject phrase and period
@@ -26,13 +43,13 @@ PERIOD_REGEX = re.compile(
     re.IGNORECASE,
 )
 
-# Regex for O&M Code (starts with IN- followed by digits)
-OM_CODE_REGEX = re.compile(r"\bIN-\d+\b", re.IGNORECASE)
+# Regex for O&M code with a two-letter country prefix and numeric identifier.
+OM_CODE_REGEX = re.compile(r"\b[A-Z]{2}-\d+\b", re.IGNORECASE)
 
 # Regex for reference / invoice numbers that might follow client name
 # Examples: IN1821191, INV12345, 1821191
 INVOICE_REF_REGEX = re.compile(
-    r"(?:[\s\-_|]+)(?:[A-Z]{1,4})?\d{5,}(?:[\s\-_|]+|$)",
+    r"\b(?:[A-Z]{1,4})?\d{5,}[A-Z]{0,2}\b",
     re.IGNORECASE,
 )
 
@@ -48,7 +65,7 @@ class SubjectValidationError(SubjectParserError):
 
 
 class OMCodeNotFoundError(SubjectParserError):
-    """Raised when no valid IN-xxx O&M code is present in the subject."""
+    """Raised when no two-letter country O&M code is present in the subject."""
     pass
 
 
@@ -96,7 +113,7 @@ def extract_period(subject: str) -> Tuple[str, int, str]:
     month_key = raw_month.lower()
     if month_key not in MONTH_NAME_TO_NUMBER:
         raise InvoicePeriodError(
-            f"Invalid month name '{raw_month}'. Expected full month (e.g. January..December)."
+            f"Invalid month name '{raw_month}'. Expected a full or abbreviated month name."
         )
 
     if len(raw_year) != 4 or not raw_year.isdigit():
@@ -105,8 +122,8 @@ def extract_period(subject: str) -> Tuple[str, int, str]:
         )
 
     year_int = int(raw_year)
-    month_title = raw_month.capitalize()
     month_num = MONTH_NAME_TO_NUMBER[month_key]
+    month_title = MONTH_NUMBER_TO_NAME[month_num]
     yy = str(year_int)[-2:]
     month_folder = f"{yy}{month_num}"
 
@@ -114,15 +131,15 @@ def extract_period(subject: str) -> Tuple[str, int, str]:
 
 
 def extract_om_code(subject: str) -> str:
-    """Extract O&M code matching regex \\bIN-\\d+\\b.
+    """Extract O&M code such as IN-117, ID-006, or KH-009.
 
     Raises:
-        OMCodeNotFoundError: If no valid IN-xxx pattern is found.
+        OMCodeNotFoundError: If no valid country O&M code is found.
     """
     match = OM_CODE_REGEX.search(subject)
     if not match:
         raise OMCodeNotFoundError(
-            f"O&M code matching 'IN-\\d+' not found in subject: '{subject}'"
+            f"O&M code matching a two-letter country prefix and number (e.g. IN-117) was not found in subject: '{subject}'"
         )
     return match.group(0).upper()
 
@@ -149,6 +166,7 @@ def extract_client_name(subject: str, om_code: str) -> str:
 
     # Remove trailing/leading pipes and dashes from prefix
     prefix = re.sub(r"\|.*$", "", prefix).strip()
+    prefix = re.sub(r"^(?:(?:RE|FW|FWD)\s*:\s*|\[EXTERNAL\]\s*)+", "", prefix, flags=re.IGNORECASE)
     prefix = prefix.rstrip("- \t|")
 
     # Remove O&M code and surrounding separators
@@ -156,9 +174,8 @@ def extract_client_name(subject: str, om_code: str) -> str:
         om_pattern = rf"[\s\-_|]*\b{re.escape(om_code)}\b[\s\-_|]*"
         prefix = re.sub(om_pattern, " ", prefix, flags=re.IGNORECASE).strip()
 
-    # Remove reference numbers like IN1821191 or numbers of 5+ digits
-    # Only remove if it looks like an invoice/reference number (e.g. IN1821191)
-    prefix = re.sub(r"[\s\-_|]*\b(?:IN|INV|REF)?[0-9]{5,}\b[\s\-_|]*", " ", prefix, flags=re.IGNORECASE).strip()
+    # Remove invoice/reference numbers such as IN1821191, ID2023336, or SG1922145P.
+    prefix = INVOICE_REF_REGEX.sub(" ", prefix).strip()
 
     # Clean up trailing/leading dashes, spaces, pipes
     client_name = re.sub(r"\s+", " ", prefix).strip("- \t|")

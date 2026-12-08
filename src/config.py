@@ -31,6 +31,10 @@ class Settings(BaseSettings):
         default="",
         description="Business mail-enabled security group address for To/CC recipient filtering",
     )
+    invoice_sender_addresses: str = Field(
+        default="billing@cleantechsolar.com,no-reply.erp@cleantechsolar.com",
+        description="Comma-separated invoice sender addresses allowed to bypass the To/CC group check",
+    )
 
     # SharePoint Settings
     sharepoint_hostname: str = Field(
@@ -52,7 +56,7 @@ class Settings(BaseSettings):
 
     # Application Behavior
     poll_interval_seconds: int = Field(
-        default=60,
+        default=300,
         ge=5,
         description="Polling frequency in seconds",
     )
@@ -93,13 +97,13 @@ class Settings(BaseSettings):
         description="Maximum retry attempts on transient Graph API errors",
     )
     email_lookback_days: int = Field(
-        default=30,
+        default=60,
         ge=1,
-        description="Number of past days to query for new emails",
+        description="Number of past days to query for new emails when not processing today only",
     )
     process_today_only: bool = Field(
-        default=True,
-        description="If True, only processes emails received today",
+        default=False,
+        description="If True, only processes emails received today; otherwise checks the lookback window",
     )
     filter_start_date: Optional[str] = Field(
         default=None,
@@ -140,6 +144,15 @@ class Settings(BaseSettings):
     def clean_email(cls, v: str) -> str:
         """Normalize email address to lower-case stripped."""
         return v.strip().lower() if v else ""
+
+    @property
+    def invoice_senders(self) -> list[str]:
+        """Return configured invoice senders as normalized addresses."""
+        return [
+            address.strip().lower()
+            for address in self.invoice_sender_addresses.replace(";", ",").split(",")
+            if address.strip()
+        ]
 
     @property
     def is_auth_configured(self) -> bool:

@@ -161,6 +161,14 @@ class GraphClient:
     def put(self, endpoint_or_url: str, data: Optional[bytes] = None, **kwargs) -> requests.Response:
         return self.request("PUT", endpoint_or_url, data=data, **kwargs)
 
+    def patch(
+        self,
+        endpoint_or_url: str,
+        json_data: Optional[Dict[str, Any]] = None,
+        **kwargs,
+    ) -> requests.Response:
+        return self.request("PATCH", endpoint_or_url, json_data=json_data, **kwargs)
+
     def paginate(
         self,
         endpoint: str,

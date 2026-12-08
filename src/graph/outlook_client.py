@@ -19,11 +19,15 @@ class OutlookClient:
         processing_mailbox: str,
         invoice_group_address: str,
         timezone_name: str = "Asia/Kolkata",
+        invoice_sender_addresses: Optional[List[str]] = None,
     ):
         self.graph = graph_client
         self.processing_mailbox = processing_mailbox.strip().lower()
         self.invoice_group_address = invoice_group_address.strip().lower()
         self.timezone_name = timezone_name
+        self.invoice_sender_addresses = {
+            address.strip().lower() for address in (invoice_sender_addresses or []) if address.strip()
+        }
 
     def calculate_cutoff_date(
         self,
@@ -87,6 +91,7 @@ class OutlookClient:
         only_unread: bool = False,
         today_only: bool = False,
         start_date: Optional[str] = None,
+        sender_addresses: Optional[List[str]] = None,
     ) -> Generator[Dict[str, Any], None, None]:
         """Fetch incoming emails from the user's processing mailbox using query optimization.
 
@@ -104,6 +109,13 @@ class OutlookClient:
         filter_clauses = [f"receivedDateTime ge {cutoff_date}"]
         if only_unread:
             filter_clauses.append("isRead eq false")
+        normalized_senders = sorted({address.strip().lower() for address in (sender_addresses or []) if address.strip()})
+        if normalized_senders:
+            sender_conditions = [
+                f"from/emailAddress/address eq '{address.replace(chr(39), chr(39) * 2)}'"
+                for address in normalized_senders
+            ]
+            filter_clauses.append("(" + " or ".join(sender_conditions) + ")")
 
         params = {
             "$select": "id,internetMessageId,subject,receivedDateTime,from,toRecipients,ccRecipients,hasAttachments",
@@ -112,11 +124,7 @@ class OutlookClient:
             "$top": str(top),
         }
 
-        logger.info(
-            "Querying messages for processing mailbox %s (Filter: %s)",
-            self.processing_mailbox,
-            params["$filter"],
-        )
+        logger.info("Querying invoice messages for processing mailbox %s", self.processing_mailbox)
 
         for message in self.graph.paginate(endpoint, params=params):
             # Defensive check: ensure message receivedDateTime is on or after cutoff
@@ -155,6 +163,11 @@ class OutlookClient:
                 return True
 
         return False
+
+    def is_trusted_invoice_sender(self, message: Dict[str, Any]) -> bool:
+        """Check whether a message came from a configured billing sender."""
+        sender = message.get("from", {}).get("emailAddress", {}).get("address", "")
+        return sender.strip().lower() in self.invoice_sender_addresses
 
     def get_attachments(self, message_id: str) -> List[Dict[str, Any]]:
         """Retrieve all attachment metadata for a given message from processing mailbox."""

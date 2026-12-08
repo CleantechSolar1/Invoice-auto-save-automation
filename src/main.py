@@ -32,7 +32,7 @@ def parse_args():
     parser.add_argument(
         "--today-only",
         action="store_true",
-        help="Process only emails received today (default behavior)",
+        help="Process only emails received today (default checks the past 60 days)",
     )
     parser.add_argument(
         "--all-dates",

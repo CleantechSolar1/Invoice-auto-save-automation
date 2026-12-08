@@ -1,6 +1,6 @@
 # Automated Sales Invoice Email → SharePoint Filing Service
 
-Production-ready Python automation that continuously monitors a Microsoft 365 mailbox for sales invoice emails, validates recipients and subject patterns, extracts metadata (Client name, O&M code, Invoice period), and automatically archives the invoice PDF into the correct hierarchical SharePoint folder (`Customer Invoicing/Invoices/YYMM/IN-xxx/`).
+Production-ready Python automation that monitors a Microsoft 365 mailbox for sales invoice emails, validates approved senders or recipients and subject patterns, extracts metadata (Client name, country O&M code, Invoice period), and archives the invoice PDF into the matching SharePoint folder (`Customer Invoicing/Invoices/YYYY/YYMM/<O&M code>/`).
 
 ---
 
@@ -20,7 +20,7 @@ Production-ready Python automation that continuously monitors a Microsoft 365 ma
 - **Target SharePoint Site:** `https://cleantechenergycorp.sharepoint.com/OM`
 - **Target Document Library:** `Customer Invoicing`
 - **Root Folder:** `Invoices`
-- **Hierarchical Path:** `Customer Invoicing/Invoices/<YYMM>/<IN-xxx>/<Client Name> <Month> <Year>.pdf`
+- **Hierarchical Path:** `Customer Invoicing/Invoices/<YYYY>/<YYMM>/<O&M code>/<Client Name> <Month> <Year>.pdf`
 - **Duplication Prevention:** Automatic duplicate detection in SharePoint and SQLite database tracking by Graph `message_id`.
 - **Idempotency & Concurrency:** Thread-safe SQLite database with WAL mode and atomic check-or-insert semantics.
 
@@ -39,7 +39,7 @@ Microsoft 365 User Mailbox (PROCESSING_MAILBOX)
 │  2. Validate To/CC contains INVOICE_GROUP_ADDRESS                     │
 │     (india.invoicing@cleantechsolar.com - case-insensitive)           │
 │  3. Validate subject contains 'Invoice for the month of'              │
-│  4. Extract Client Name, IN-xxx code, Month & Year                     │
+│  4. Extract Client Name, country O&M code, Month & Year                │
 │  5. Calculate month folder format YYMM (e.g. 2608) strictly from subject│
 │  6. Identify & validate PDF attachment (%PDF- header)                  │
 │  7. Generate sanitized filename:                                       │
@@ -128,7 +128,7 @@ The service dynamically resolves SharePoint IDs at runtime:
 2. **Library:** `Customer Invoicing`
 3. **Root Folder:** `Invoices`
 4. **Month Folder:** `YYMM` (e.g., `2608` for August 2026, calculated directly from the subject)
-5. **O&M Folder:** `IN-xxx` (e.g., `IN-091`, extracted from the subject)
+5. **O&M Folder:** country code (e.g., `IN-091`, `ID-006`, extracted from the subject)
 
 No hardcoded drive or folder IDs are required.
 
@@ -151,6 +151,7 @@ CLIENT_SECRET=your-azure-client-secret
 # Mailbox and Group Configuration
 PROCESSING_MAILBOX=surojit@cleantechsolar.com
 INVOICE_GROUP_ADDRESS=india.invoicing@cleantechsolar.com
+INVOICE_SENDER_ADDRESSES=billing@cleantechsolar.com,no-reply.erp@cleantechsolar.com
 
 # SharePoint Target Location
 SHAREPOINT_HOSTNAME=cleantechenergycorp.sharepoint.com
@@ -159,9 +160,11 @@ SHAREPOINT_LIBRARY_NAME=Customer Invoicing
 SHAREPOINT_ROOT_FOLDER=Invoices
 
 # Operational Settings
-POLL_INTERVAL_SECONDS=60
+POLL_INTERVAL_SECONDS=300
 LOG_LEVEL=INFO
 DRY_RUN=false
+PROCESS_TODAY_ONLY=false
+EMAIL_LOOKBACK_DAYS=60
 
 # SQLite Database Location
 DATABASE_PATH=invoice_automation.db
@@ -269,6 +272,7 @@ Run directly on any macOS, Linux VM, or local environment:
    ./status.sh
    tail -f logs/invoice_automation.log
    ```
+   Open the live status view at `http://localhost:8000/status`.
 3. **Stop service:**
    ```bash
    ./stop.sh
@@ -296,8 +300,9 @@ This project is fully compatible with **Vercel Free Tier (Hobby)**:
    Go to **Project Settings** > **Environment Variables** and add:
    - `TENANT_ID`, `CLIENT_ID`, `CLIENT_SECRET`
    - `PROCESSING_MAILBOX`, `INVOICE_GROUP_ADDRESS`
+   - `INVOICE_SENDER_ADDRESSES=billing@cleantechsolar.com,no-reply.erp@cleantechsolar.com`
    - `SHAREPOINT_HOSTNAME`, `SHAREPOINT_SITE_PATH`, `SHAREPOINT_LIBRARY_NAME`, `SHAREPOINT_ROOT_FOLDER`
-   - `FILTER_START_DATE=2026-10-06`
+   - `PROCESS_TODAY_ONLY=false`, `EMAIL_LOOKBACK_DAYS=60` to catch invoices missed during short outages
    - `APP_TIMEZONE=Asia/Kolkata`
 3. **Automatic Cron & Endpoints:**
    - [vercel.json](file:///Users/sameermishra/Documents/Invoicing%20Automation/vercel.json) routes incoming requests to [api/index.py](file:///Users/sameermishra/Documents/Invoicing%20Automation/api/index.py).

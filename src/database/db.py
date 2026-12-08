@@ -2,6 +2,7 @@
 
 import sqlite3
 import threading
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -182,6 +183,24 @@ class DatabaseManager:
                 )
                 row = cursor.fetchone()
                 return dict(row) if row else None
+
+    def get_om_code_by_reference(self, invoice_reference: str) -> Optional[str]:
+        """Return a previously recorded O&M code only when a reference maps uniquely."""
+        if not invoice_reference:
+            return None
+        with self._lock:
+            with self._get_connection() as conn:
+                cursor = conn.execute(
+                    "SELECT subject, om_code FROM processed_emails "
+                    "WHERE om_code IS NOT NULL AND subject LIKE ?",
+                    (f"%{invoice_reference}%",),
+                )
+                codes = {
+                    row["om_code"]
+                    for row in cursor.fetchall()
+                    if re.search(rf"\b{re.escape(invoice_reference)}\b", row["subject"] or "", re.IGNORECASE)
+                }
+                return next(iter(codes)) if len(codes) == 1 else None
 
     def get_recent_emails(self, limit: int = 50) -> List[Dict[str, Any]]:
         """Get the most recently processed emails."""

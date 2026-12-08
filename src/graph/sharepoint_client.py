@@ -237,3 +237,12 @@ class SharePointClient:
                 return chunk_resp.json()
 
         raise GraphAPIError(f"Upload session ended unexpectedly for {clean_name}")
+
+    def rename_file(self, drive_id: str, item_id: str, filename: str) -> Dict[str, Any]:
+        """Rename an existing SharePoint file while keeping it in its current folder."""
+        clean_name = sanitize_sharepoint_name(filename)
+        response = self.graph.patch(
+            f"drives/{drive_id}/items/{item_id}",
+            json_data={"name": clean_name},
+        )
+        return response.json()
